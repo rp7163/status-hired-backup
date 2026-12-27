@@ -26,12 +26,23 @@ async function request(path, { method = 'GET', body, headers = {}, raw = false }
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
   }
-
   let res;
+  
   try {
     res = await fetch(`${API_BASE}${path}`, init);
+    // Railway free cold-start: first request may 502 while waking — retry GETs once
+    if (res.status === 502 && method === 'GET') {
+      await new Promise((r) => setTimeout(r, 2000));
+      res = await fetch(`${API_BASE}${path}`, init);
+    }
   } catch {
-    throw new ApiError('Could not reach the server. Is the API running?', 0, null);
+    if (method !== 'GET') throw new ApiError('Could not reach the server. Is the API running?', 0, null);
+    await new Promise((r) => setTimeout(r, 2000));
+    try {
+      res = await fetch(`${API_BASE}${path}`, init);
+    } catch {
+      throw new ApiError('Could not reach the server. Is the API running?', 0, null);
+    }
   }
 
   if (raw) return res;
